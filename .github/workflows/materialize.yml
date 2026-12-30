@@ -20,18 +20,24 @@ jobs:
           test -n "$DL"
           curl -sSL -A "$UA" "$DL" -o /tmp/source.tar.xz
           ls -l /tmp/source.tar.xz
-          tar -xJf /tmp/source.tar.xz -C .
+          tar --exclude='.github' -xJf /tmp/source.tar.xz -C .
           ls -R FlowLens | head -40
       - name: Commit materialized source
         run: |
           printf '.DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxcuserdata/\n' > .gitignore
           git config user.name "FlowLens Bot"
           git config user.email "bot@flowlens.local"
-          git add -A
+          git add -A -- . ':!.github'
           if git diff --cached --quiet; then
             echo "No source changes"
           else
+            git status --short | head -40
             git commit -m "Materialize FlowLens 2.9 app source"
-            git pull --rebase origin main
-            git push origin HEAD:main
+            for i in 1 2 3; do
+              if git push origin HEAD:main; then
+                echo "Pushed"; break
+              fi
+              echo "Push failed, syncing and retrying ($i)"
+              git pull --rebase origin main
+            done
           fi
