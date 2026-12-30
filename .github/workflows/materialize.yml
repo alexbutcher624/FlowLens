@@ -27,4 +27,4 @@ jobs:
           git config user.email "bot@flowlens.local"
           git add -A
           git commit -m "Materialize FlowLens app source"
-          git push
+          git push origin HEAD:main
