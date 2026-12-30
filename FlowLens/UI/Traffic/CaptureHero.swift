@@ -13,7 +13,7 @@ struct CaptureHeroCard: View {
             HStack(alignment: .center, spacing: 10) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 7) {
-                        LiveDot(active: store.proxyRunning, color: FL.teal)
+                        LiveDot(color: FL.teal, active: store.proxyRunning)
                         Text(store.proxyRunning ? "CAPTURING" : "STANDBY")
                             .font(.system(size: 11, weight: .heavy))
                             .tracking(1.2)
