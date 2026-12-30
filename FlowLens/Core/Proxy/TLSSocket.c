@@ -26,7 +26,7 @@ static OSStatus fl_read_cb(SSLConnectionRef conn, void *data, size_t *len) {
     }
     *len = 0;
     if (errno == EAGAIN || errno == EWOULDBLOCK) return errSSLWouldBlock;
-    return ioErr;
+    return errSSLInternal;
 }
 
 static OSStatus fl_write_cb(SSLConnectionRef conn, const void *data, size_t *len) {
@@ -38,7 +38,7 @@ static OSStatus fl_write_cb(SSLConnectionRef conn, const void *data, size_t *len
     }
     *len = 0;
     if (errno == EAGAIN || errno == EWOULDBLOCK) return errSSLWouldBlock;
-    return ioErr;
+    return errSSLInternal;
 }
 
 FLTLS *fl_tls_server_new(int fd, SecIdentityRef identity) {
