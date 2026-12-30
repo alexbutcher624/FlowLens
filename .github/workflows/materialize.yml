@@ -1,4 +1,5 @@
-name: Materialize sourceon: workflow_dispatch
+name: Materialize source
+on: workflow_dispatch
 permissions:
   contents: write
 jobs:
@@ -23,12 +24,7 @@ jobs:
           ls -R FlowLens | head -40
       - name: Commit materialized source
         run: |
-          printf ".DS_Store
-build/
-DerivedData/
-*.xcuserstate
-xcuserdata/
-" > .gitignore
+          printf '.DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxcuserdata/\n' > .gitignore
           git config user.name "FlowLens Bot"
           git config user.email "bot@flowlens.local"
           git add -A
