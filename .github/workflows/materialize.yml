@@ -1,0 +1,32 @@
+name: Materialize source
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  materialize:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch archive
+        env:
+          ARCHIVE_PAGE: https://tmpfiles.org/w5AtpekePmJY/fl.tar.xz
+          UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
+        run: |
+          curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
+          DL=$(grep -o 'https://tmpfiles.org/dl/[^"]*' /tmp/page.html | head -1)
+          echo "Download URL: $DL"
+          test -n "$DL"
+          curl -sSL -A "$UA" "$DL" -o /tmp/source.tar.xz
+          ls -l /tmp/source.tar.xz
+          tar -xJf /tmp/source.tar.xz -C .
+          ls -R FlowLens | head -40
+      - name: Generate app icon
+        run: swift design/GenerateIcon.swift FlowLens/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+      - name: Commit materialized source
+        run: |
+          printf ".DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxuserdata/\n" > .gitignore
+          git config user.name "FlowLens Bot"
+          git config user.email "bot@flowlens.local"
+          git add -A
+          git commit -m "Materialize FlowLens app source"
+          git push
