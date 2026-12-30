@@ -380,7 +380,7 @@ struct ScriptEditorView: View {
                     .frame(minHeight: 260)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 Menu {
-                    ForEach(Snippets.all, id: \.name) { snippet in
+                    ForEach(Array(Snippets.all.enumerated()), id: \.offset) { _, snippet in
                         Button(snippet.name) { rule.script = snippet.code }
                     }
                 } label: { Label("Insert snippet", systemImage: "text.badge.plus") }

@@ -1,13 +1,26 @@
 import SwiftUI
 import Charts
 
+struct InsightBar: Identifiable {
+    let id = UUID()
+    let label: String
+    let count: Int
+    let color: Color
+}
+
+struct InsightPathCount: Identifiable {
+    let id = UUID()
+    let path: String
+    let count: Int
+}
+
 struct InsightsView: View {
     @EnvironmentObject var store: AppStore
     @State private var hosts: [Storage.HostStat] = []
     @State private var aggregate = Storage.AggregateStat(total: 0, bytes: 0, errors: 0, avgMs: 0)
-    @State private var hourly: [(hour: Int, count: Int)] = []
-    @State private var statusDistribution: [(label: String, count: Int)] = []
-    @State private var topPaths: [(path: String, count: Int)] = []
+    @State private var hourBars: [InsightBar] = []
+    @State private var statusBars: [InsightBar] = []
+    @State private var topPaths: [InsightPathCount] = []
     @State private var loaded = false
 
     private var totalBytes: Int { aggregate.bytes }
@@ -39,7 +52,7 @@ struct InsightsView: View {
                     Button { load() } label: { Image(systemName: "arrow.clockwise") }
                 }
             }
-            .onAppear { if !loaded || store.statsVersion > 0 { load() } }
+            .onAppear { if !loaded { load() } }
             .onChange(of: store.statsVersion) { _ in load() }
         }
     }
@@ -47,8 +60,14 @@ struct InsightsView: View {
     private func load() {
         hosts = Storage.shared.hostStats()
         aggregate = Storage.shared.aggregateStats()
-        hourly = Storage.shared.hourlyCounts(hours: 24)
-        // Status distribution from in-memory flows
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH"
+        hourBars = Storage.shared.hourlyCounts(hours: 24).map { item in
+            let date = Date(timeIntervalSince1970: Double(item.hour) * 3600)
+            return InsightBar(label: formatter.string(from: date), count: item.count, color: FL.accent)
+        }
+
         var buckets: [String: Int] = [:]
         for f in store.flows {
             if let s = f.status {
@@ -57,16 +76,32 @@ struct InsightsView: View {
                 buckets["Err", default: 0] += 1
             }
         }
-        statusDistribution = buckets.map { (label: $0.key, count: $0.value) }.sorted { $0.label < $1.label }
-        // Top paths
+        statusBars = buckets.keys.sorted().map { key in
+            InsightBar(label: key, count: buckets[key] ?? 0, color: statusColor(key))
+        }
+
         var paths: [String: Int] = [:]
         for f in store.flows {
             let basePath = f.path.split(separator: "?").first.map(String.init) ?? f.path
             let key = f.host + basePath
             paths[key, default: 0] += 1
         }
-        topPaths = paths.map { (path: $0.key, count: $0.value) }.sorted { $0.count > $1.count }.prefix(8).map { $0 }
+        topPaths = paths.map { InsightPathCount(path: $0.key, count: $0.value) }
+            .sorted { $0.count > $1.count }
+            .prefix(8)
+            .map { $0 }
+
         loaded = true
+    }
+
+    private func statusColor(_ label: String) -> Color {
+        switch label {
+        case "2xx": return FL.success
+        case "3xx": return FL.info
+        case "4xx": return FL.warning
+        case "5xx", "Err": return FL.danger
+        default: return FL.accent
+        }
     }
 
     private var statGrid: some View {
@@ -94,29 +129,25 @@ struct InsightsView: View {
     private var throughputCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Flows per hour", trailing: "last 24 h")
-            if hourly.isEmpty {
+            if hourBars.isEmpty {
                 Text("Not enough data yet").font(.system(size: 12.5)).foregroundStyle(FL.textTertiary)
             } else {
-                Chart(Array(hourly.enumerated()), id: \.offset) { idx, item in
+                Chart(hourBars) { item in
                     BarMark(
-                        x: .value("Hour", idx),
+                        x: .value("Hour", item.label),
                         y: .value("Flows", item.count)
                     )
-                    .foregroundStyle(FL.brandGradient)
+                    .foregroundStyle(FL.accent)
                     .cornerRadius(4)
                 }
                 .chartXAxis {
-                    AxisMarks(values: [0, 6, 12, 18, 23]) { value in
+                    AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(FL.stroke)
-                        if let idx = value.as(Int.self), idx < hourly.count {
-                            AxisValueLabel {
-                                Text(hourLabel(hourly[idx].hour)).font(.system(size: 9))
-                            }
-                        }
+                        AxisValueLabel().font(.system(size: 9))
                     }
                 }
                 .chartYAxis {
-                    AxisMarks(position: .leading) { value in
+                    AxisMarks(position: .leading) { _ in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(FL.stroke)
                         AxisValueLabel().font(.system(size: 9))
                     }
@@ -130,16 +161,23 @@ struct InsightsView: View {
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "Status distribution", trailing: "all time")
-            if statusDistribution.isEmpty {
+            if statusBars.isEmpty {
                 Text("No responses yet").font(.system(size: 12.5)).foregroundStyle(FL.textTertiary)
             } else {
-                Chart(statusDistribution, id: \.label) { item in
+                Chart(statusBars) { item in
                     BarMark(x: .value("Status", item.label), y: .value("Count", item.count))
-                        .foregroundStyle(statusBucketColor(item.label))
+                        .foregroundStyle(item.color)
                         .cornerRadius(5)
                 }
-                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 11)) } }
-                .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(FL.stroke); AxisValueLabel().font(.system(size: 9)) } }
+                .chartXAxis {
+                    AxisMarks { _ in AxisValueLabel().font(.system(size: 11)) }
+                }
+                .chartYAxis {
+                    AxisMarks(position: .leading) { _ in
+                        AxisGridLine().foregroundStyle(FL.stroke)
+                        AxisValueLabel().font(.system(size: 9))
+                    }
+                }
                 .frame(height: 130)
             }
         }
@@ -164,7 +202,7 @@ struct InsightsView: View {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 RoundedRectangle(cornerRadius: 3).fill(FL.surfaceHigh)
-                                RoundedRectangle(cornerRadius: 3).fill(FL.brandGradient)
+                                RoundedRectangle(cornerRadius: 3).fill(FL.accent)
                                     .frame(width: max(4, geo.size.width * CGFloat(Double(stat.count) / Double(maxCount))))
                             }
                         }
@@ -194,23 +232,6 @@ struct InsightsView: View {
             }
         }
         .card(padding: 14)
-    }
-
-    private func statusBucketColor(_ label: String) -> Color {
-        switch label {
-        case "2xx": return FL.success
-        case "3xx": return FL.info
-        case "4xx": return FL.warning
-        case "5xx", "Err": return FL.danger
-        default: return FL.accent
-        }
-    }
-
-    private func hourLabel(_ hourSlot: Int) -> String {
-        let d = Date(timeIntervalSince1970: Double(hourSlot) * 3600)
-        let f = DateFormatter()
-        f.dateFormat = "HH"
-        return f.string(from: d)
     }
 
     private func fmtBytes(_ n: Int) -> String {
