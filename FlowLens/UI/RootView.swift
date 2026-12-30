@@ -26,6 +26,7 @@ enum AppTab: String, CaseIterable, Identifiable {
 struct RootView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .traffic
     @State private var locked = false
     @State private var authChecked = false

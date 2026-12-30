@@ -1,5 +1,6 @@
 import SwiftUI
 import QuickLook
+import CoreFoundation
 
 // MARK: - Body panel (pretty / raw / JSON tree / hex)
 
