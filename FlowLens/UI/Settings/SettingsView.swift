@@ -21,7 +21,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("FlowLens").font(.system(size: 19, weight: .bold, design: .rounded)).foregroundStyle(FL.text)
                             Text("Local HTTPS interception toolkit").font(.system(size: 12.5)).foregroundStyle(FL.textSecondary)
-                            Text("Version 1.0.0 (1)").font(.system(size: 11.5, weight: .medium)).foregroundStyle(FL.textTertiary)
+                            Text("Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.9.0") (build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "29"))").font(.system(size: 11.5, weight: .medium)).foregroundStyle(FL.textTertiary)
                         }
                         Spacer()
                     }

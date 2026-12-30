@@ -299,7 +299,7 @@ final class CertificateAuthority {
             ASN1.integer(serial),
             sigAlg,
             issuer,
-            ASN1.seq([ASN1.utcTime(now.addingTimeInterval(-86400)), ASN1.utcTime(now.addingTimeInterval(86400 * 825))]),
+            ASN1.seq([ASN1.utcTime(now.addingTimeInterval(-86400)), ASN1.utcTime(now.addingTimeInterval(86400 * 365))]),
             subject,
             spki,
             ASN1.explicit(3, ASN1.seq([extBC, extKU, extEKU, extSAN]))

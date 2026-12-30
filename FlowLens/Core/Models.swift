@@ -335,7 +335,7 @@ struct AppSettings: Codable, Hashable {
     var rememberFilters: Bool = true
     var scriptEnabled: Bool = true
     var showBlockedFlows: Bool = true
-    var autoStartProxy: Bool = false
+    var autoStartProxy: Bool = true
 }
 
 // MARK: - API client models

@@ -213,9 +213,13 @@ final class ProxyServer {
         var path = parsed.path
 
         // Serve FlowLens CA / setup pages over the proxy for LAN devices
-        if let qIndex = path.firstIndex(of: "?") { path = String(path[..<qIndex]) }
+        var query = ""
+        if let qIndex = path.firstIndex(of: "?") {
+            query = String(path[path.index(after: qIndex)...])
+            path = String(path[..<qIndex])
+        }
         if path.hasPrefix("/flowlens") {
-            serveLocal(fd: fd, path: path, hostHeader: headers.firstValue("host") ?? host)
+            serveLocal(fd: fd, path: path, query: query, hostHeader: headers.firstValue("host") ?? host)
             return
         }
 
@@ -437,9 +441,24 @@ final class ProxyServer {
         return results
     }
 
-    private func serveLocal(fd: Int32, path: String, hostHeader: String) {
+    private func serveLocal(fd: Int32, path: String, query: String = "", hostHeader: String) {
         let ca = CertificateAuthority.shared
         switch path {
+        case "/flowlens-wifi.mobileconfig":
+            var ssid = ""
+            var pport = port
+            for pair in query.components(separatedBy: "&") {
+                let kv = pair.components(separatedBy: "=")
+                guard kv.count >= 2 else { continue }
+                let key = kv[0]
+                let value = kv[1...].joined(separator: "=").removingPercentEncoding ?? ""
+                if key == "ssid" { ssid = value } else if key == "port", let n = Int(value) { pport = n }
+            }
+            if ssid.isEmpty {
+                _ = SocketUtil.sendAll(fd, HTTPCodec.serializeResponse(status: 400, headers: [NameValue("Content-Type", "text/plain")], body: Data("Missing ssid".utf8)))
+            } else {
+                _ = SocketUtil.sendAll(fd, HTTPCodec.serializeResponse(status: 200, headers: [NameValue("Content-Type", "application/x-apple-aspen-config")], body: Data(WiFiProxyProfile.make(ssid: ssid, port: pport).utf8)))
+            }
         case "/flowlens-ca.cer":
             var headers: [NameValue] = [NameValue("Content-Type", "application/x-x509-ca-cert")]
             headers.append(NameValue("Content-Disposition", "attachment; filename=\"FlowLensCA.cer\""))

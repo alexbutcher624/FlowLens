@@ -30,6 +30,8 @@ struct RootView: View {
     @State private var tab: AppTab = .traffic
     @State private var locked = false
     @State private var authChecked = false
+    @AppStorage("fl.onboarded.v29") private var onboarded = false
+    @State private var showOnboarding = false
 
     var body: some View {
         ZStack {
@@ -61,17 +63,32 @@ struct RootView: View {
                 LockScreenView { locked = false }
             }
         }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView {
+                showOnboarding = false
+                onboarded = true
+            }
+            .environmentObject(store)
+        }
         .onAppear {
             if !authChecked {
                 authChecked = true
                 if store.settings.lockEnabled {
                     locked = true
                 }
+                if !onboarded && !store.settings.lockEnabled {
+                    showOnboarding = true
+                }
+                store.refreshTrust()
+                _ = store.startSetupServer()
             }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background && store.settings.lockEnabled && store.pendingBreakpoint == nil {
                 locked = true
+            }
+            if phase == .active {
+                store.refreshTrust()
             }
         }
     }

@@ -97,6 +97,13 @@ final class AppStore: ObservableObject {
     @Published var statsVersion: Int = 0
     @Published var activeEnvID: String? = nil
 
+    // Certificate / onboarding state (drives the setup checklist UI)
+    @Published var caTrusted: Bool = false
+    @Published var trustChecked: Bool = false
+    @Published var setupPort: Int = 0
+    @Published var currentSSID: String? = nil
+    @Published var wifiProfilePreparing: Bool = false
+
     // Transient, UI-only state kept here for cross-view access
     @Published var repeatedCount: Int = 0
 
@@ -339,6 +346,73 @@ final class AppStore: ObservableObject {
 
     var deviceIPs: [String] { server.localIPs }
     var primaryIP: String { server.localIPs.first ?? "127.0.0.1" }
+
+    // MARK: Certificates & system routing
+
+    /// Re-evaluates whether the root CA is installed and trusted for SSL.
+    func refreshTrust() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let ok = TrustVerifier.isRootTrusted()
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.caTrusted = ok
+                self.trustChecked = true
+            }
+        }
+    }
+
+    /// Starts the loopback setup server (serves CA + Wi-Fi profiles) and returns its port.
+    @discardableResult
+    func startSetupServer() -> Int {
+        let p = SetupServer.shared.start()
+        if p != 0 && setupPort != p { setupPort = p }
+        return p
+    }
+
+    /// One-tap root CA install: opens the profile in Safari so iOS shows the download prompt.
+    @discardableResult
+    func installRootProfile() -> Bool {
+        _ = CertificateAuthority.shared.ensureCA()
+        CertificateAuthority.shared.ensureFiles()
+        let p = startSetupServer()
+        guard p != 0, let url = URL(string: "http://127.0.0.1:\(p)/flowlens.mobileconfig") else { return false }
+        DispatchQueue.main.async { UIApplication.shared.open(url) }
+        return true
+    }
+
+    /// Opens the CA download page (HTML with both install buttons) in Safari.
+    func openSetupPage() {
+        let p = startSetupServer()
+        guard p != 0, let url = URL(string: "http://127.0.0.1:\(p)/") else { return }
+        DispatchQueue.main.async { UIApplication.shared.open(url) }
+    }
+
+    /// Opens the generated Wi-Fi proxy profile in Safari using the given SSID.
+    @discardableResult
+    func installWiFiProxyProfile(ssid: String) -> Bool {
+        let p = startSetupServer()
+        guard p != 0 else { return false }
+        let safe = ssid.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? ""
+        guard let url = URL(string: "http://127.0.0.1:\(p)/flowlens-wifi.mobileconfig?ssid=\(safe)&port=\(settings.port)") else { return false }
+        DispatchQueue.main.async { UIApplication.shared.open(url) }
+        return true
+    }
+
+    /// Reads the current Wi-Fi SSID (asking for location access if needed) and builds the profile.
+    func prepareWiFiProxyProfile(completion: @escaping (Bool) -> Void) {
+        wifiProfilePreparing = true
+        CurrentNetworkSSID.shared.fetch { [weak self] ssid in
+            guard let self = self else { return }
+            self.wifiProfilePreparing = false
+            self.currentSSID = ssid
+            guard let ssid = ssid, !ssid.isEmpty else {
+                completion(false)
+                return
+            }
+            let ok = self.installWiFiProxyProfile(ssid: ssid)
+            completion(ok)
+        }
+    }
 
     // MARK: Import / Export
 

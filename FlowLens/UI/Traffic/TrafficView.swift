@@ -10,48 +10,70 @@ struct TrafficView: View {
     @State private var showImporter = false
     @State private var toast: String? = nil
     @State private var exportingURL: URL? = nil
+    @State private var showRoute = false
+    @State private var showCerts = false
+    @State private var groupByHost = false
 
     var filtered: [Flow] {
         store.flows.filter { filter.matches($0) }
     }
 
+    private var hostGroups: [HostGroup] {
+        var order: [String] = []
+        var map: [String: [Flow]] = [:]
+        for f in filtered {
+            if map[f.host] == nil {
+                order.append(f.host)
+                map[f.host] = []
+            }
+            map[f.host]?.append(f)
+        }
+        return order.map { HostGroup(host: $0, flows: map[$0] ?? []) }
+    }
+
+    struct HostGroup: Identifiable {
+        var id: String { host }
+        let host: String
+        let flows: [Flow]
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                FL.bg.ignoresSafeArea()
+                AuroraBackdrop()
                 VStack(spacing: 0) {
-                    ProxyControlCard(toast: $toast)
-                        .padding(.horizontal, 14)
-                        .padding(.top, 6)
-                    filterBar
-                        .padding(.top, 10)
-                    if filtered.isEmpty {
-                        Spacer()
-                        emptyState
-                        Spacer()
-                        Spacer()
-                    } else {
-                        ScrollViewReader { proxy in
-                            ScrollView {
-                                LazyVStack(spacing: 8) {
-                                    ForEach(filtered) { flow in
-                                        Button {
-                                            selection = FlowSelection(id: flow.id)
-                                        } label: {
-                                            FlowRow(flow: flow)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 9) {
+                                CaptureHeroCard(toast: $toast,
+                                                onOpenCerts: { showCerts = true },
+                                                onOpenRouting: { showRoute = true })
+                                    .padding(.bottom, 2)
+
+                                filterBar
+                                    .padding(.horizontal, -14)
+
+                                if filtered.isEmpty {
+                                    emptyState
+                                        .padding(.top, 26)
+                                } else if groupByHost {
+                                    ForEach(hostGroups) { group in
+                                        hostHeader(group)
+                                        ForEach(group.flows) { flow in
+                                            flowButton(flow)
                                         }
-                                        .buttonStyle(PressableButtonStyle())
-                                        .contextMenu { contextMenu(for: flow) }
-                                        .id(flow.id)
+                                    }
+                                } else {
+                                    ForEach(filtered) { flow in
+                                        flowButton(flow)
                                     }
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
                             }
-                            .refreshable {
-                                store.reloadFlows()
-                            }
+                            .padding(.horizontal, 14)
+                            .padding(.top, 8)
+                            .padding(.bottom, 26)
                         }
+                        .refreshable { store.reloadFlows() }
                     }
                 }
             }
@@ -76,9 +98,7 @@ struct TrafficView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button {
-                            if let url = store.exportHAR() {
-                                exportingURL = url
-                            }
+                            if let url = store.exportHAR() { exportingURL = url }
                         } label: { Label("Export flows as HAR", systemImage: "square.and.arrow.up") }
                         Button { showImporter = true } label: { Label("Import HAR", systemImage: "square.and.arrow.down") }
                         Divider()
@@ -92,13 +112,26 @@ struct TrafficView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .sheet(item: $selection) { sel in
-                FlowDetailView(flowID: sel.id)
-                    .environmentObject(store)
+                FlowDetailView(flowID: sel.id).environmentObject(store)
             }
             .sheet(isPresented: $showFilters) {
                 FilterSheet(filter: $filter, availableHosts: uniqueHosts)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
+            }
+            .sheet(isPresented: $showRoute) {
+                RouteTrafficSheet().environmentObject(store)
+                    .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showCerts) {
+                NavigationStack {
+                    CertificateView().environmentObject(store)
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Done") { showCerts = false }.fontWeight(.semibold)
+                            }
+                        }
+                }
             }
             .sheet(item: Binding(get: { exportingURL.map { ExportItem(url: $0) } }, set: { exportingURL = $0?.url })) { item in
                 ShareSheet(items: [item.url])
@@ -118,8 +151,51 @@ struct TrafficView: View {
             } message: {
                 Text("This deletes captured flows stored locally on this device.")
             }
+            .onAppear { store.refreshTrust() }
         }
         .toast($toast)
+    }
+
+    // MARK: Rows
+
+    private func flowButton(_ flow: Flow) -> some View {
+        Button {
+            selection = FlowSelection(id: flow.id)
+        } label: {
+            FlowCard(flow: flow)
+        }
+        .buttonStyle(PressableButtonStyle())
+        .contextMenu { contextMenu(for: flow) }
+        .id(flow.id)
+    }
+
+    private func hostHeader(_ group: HostGroup) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "globe")
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(FL.accent)
+            Text(group.host)
+                .font(.system(size: 12.5, weight: .bold))
+                .foregroundStyle(FL.text)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text("\(group.flows.count)")
+                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .foregroundStyle(FL.accent)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(Capsule().fill(FL.accent.opacity(0.14)))
+            Spacer()
+            Button {
+                filter.host = group.host
+                FLHaptic.tap()
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+                    .font(.system(size: 13)).foregroundStyle(FL.textTertiary)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.top, 6)
+        .padding(.horizontal, 4)
     }
 
     private var activeFilterCount: Int {
@@ -140,9 +216,26 @@ struct TrafficView: View {
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                TagChip(title: "Pinned", selected: filter.pinnedOnly) {
-                    filter.pinnedOnly.toggle()
+                Button {
+                    FLHaptic.tap()
+                    withAnimation(FLMotion.snappy) { groupByHost.toggle() }
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: groupByHost ? "square.stack.3d.up.fill" : "list.bullet")
+                            .font(.system(size: 10.5, weight: .bold))
+                        Text(groupByHost ? "Hosts" : "List")
+                            .font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(groupByHost ? .white : FL.textSecondary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 7)
+                    .background(Capsule().fill(groupByHost ? FL.violet : FL.surfaceHigh))
+                    .overlay(Capsule().strokeBorder(groupByHost ? Color.clear : FL.stroke, lineWidth: 1))
                 }
+                .buttonStyle(.plain)
+                .padding(.trailing, 2)
+
+                TagChip(title: "Pinned", selected: filter.pinnedOnly) { filter.pinnedOnly.toggle() }
                 TagChip(title: "Errors", selected: filter.statusClass == 0) {
                     filter.statusClass = filter.statusClass == 0 ? nil : 0
                 }
@@ -163,7 +256,7 @@ struct TrafficView: View {
                 }
                 if filter.isActive {
                     Button {
-                        withAnimation { filter = TrafficFilter() }
+                        withAnimation(FLMotion.snappy) { filter = TrafficFilter() }
                     } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(FL.textTertiary)
                     }
@@ -178,23 +271,78 @@ struct TrafficView: View {
     @ViewBuilder
     private var emptyState: some View {
         if store.proxyRunning {
-            EmptyStateView(
-                icon: "waveform.path.ecg",
-                title: filter.isActive ? "No matching flows" : "Listening for traffic",
-                message: filter.isActive
-                    ? "Try clearing filters or search for something else."
-                    : "Set your Wi-Fi proxy to \(store.primaryIP):\(store.settings.port), install and trust the FlowLens root certificate, then browse or open apps."
-            )
-            .padding(.horizontal, 24)
+            VStack(spacing: 16) {
+                ZStack {
+                    PulseRings(color: FL.accent, active: true)
+                    Circle().fill(FL.accent.opacity(0.12)).frame(width: 92, height: 92)
+                    Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle" : "dot.radiowaves.left.and.right")
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(FL.accent)
+                }
+                .frame(width: 130, height: 130)
+                Text(filter.isActive ? "No matching flows" : "Listening for traffic")
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .foregroundStyle(FL.text)
+                Text(filter.isActive
+                     ? "Try clearing filters or searching for something else."
+                     : "Open an app or browse the web. If nothing appears, route this device through FlowLens — start with the Wi-Fi proxy button below.")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(FL.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2)
+                    .padding(.horizontal, 18)
+                HStack(spacing: 10) {
+                    if filter.isActive {
+                        Button("Clear filters") { withAnimation(FLMotion.snappy) { filter = TrafficFilter() } }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .frame(maxWidth: 200)
+                    } else {
+                        Button {
+                            FLHaptic.tap()
+                            showRoute = true
+                        } label: { Label("Route traffic", systemImage: "arrow.triangle.branch") }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .frame(maxWidth: 190)
+                        if !store.caTrusted {
+                            Button {
+                                FLHaptic.tap()
+                                showCerts = true
+                            } label: { Label("Install CA", systemImage: "checkmark.shield") }
+                                .buttonStyle(SecondaryButtonStyle())
+                                .frame(maxWidth: 150)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
         } else {
-            EmptyStateView(
-                icon: "antenna.radiowaves.left.and.right",
-                title: "Start capturing",
-                message: "Turn on the local proxy, then route this device (or any device on your Wi-Fi) through it.",
-                actionTitle: "Start Proxy",
-                action: { store.startProxy() }
-            )
-            .padding(.horizontal, 24)
+            VStack(spacing: 16) {
+                ZStack {
+                    Circle().fill(FL.accent.opacity(0.12)).frame(width: 92, height: 92)
+                    Image(systemName: "power")
+                        .font(.system(size: 34, weight: .bold))
+                        .foregroundStyle(FL.accent)
+                }
+                Text("Ready when you are")
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .foregroundStyle(FL.text)
+                Text("Tap the power orb above to start capturing. Then install the root certificate and route traffic through FlowLens.")
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(FL.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2)
+                    .padding(.horizontal, 18)
+                Button {
+                    FLHaptic.rigid()
+                    withAnimation(FLMotion.bouncy) { store.startProxy() }
+                    toast = "Capture started on port \(store.settings.port)"
+                } label: { Label("Start capturing", systemImage: "bolt.fill") }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .frame(maxWidth: 220)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
         }
     }
 
@@ -216,10 +364,14 @@ struct TrafficView: View {
         } label: { Label("Copy as cURL", systemImage: "terminal") }
 
         Button {
-            UIPasteboard.general.string = flow.urlString
             RepeaterStore.shared.add(from: flow)
             toast = "Sent to Repeater"
         } label: { Label("Send to Repeater", systemImage: "arrow.clockwise") }
+
+        Button {
+            store.breakpointRules.append(BreakpointRule(name: flow.host, urlPattern: flow.host))
+            toast = "Breakpoint added for \(flow.host)"
+        } label: { Label("Breakpoint on host", systemImage: "pause.circle") }
 
         Button {
             let pattern = flow.host
@@ -230,11 +382,6 @@ struct TrafficView: View {
                 toast = "\(flow.host) is already blocked"
             }
         } label: { Label("Block host", systemImage: "nosign") }
-
-        Button {
-            store.breakpointRules.append(BreakpointRule(name: flow.host, urlPattern: flow.host))
-            toast = "Breakpoint added for \(flow.host)"
-        } label: { Label("Breakpoint on host", systemImage: "pause.circle") }
 
         Divider()
 
@@ -251,81 +398,6 @@ struct FlowSelection: Identifiable {
 struct ExportItem: Identifiable {
     let url: URL
     var id: String { url.absoluteString }
-}
-
-// MARK: - Proxy control card
-
-struct ProxyControlCard: View {
-    @EnvironmentObject var store: AppStore
-    @Binding var toast: String?
-
-    var body: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(store.proxyRunning ? FL.success.opacity(0.16) : FL.textTertiary.opacity(0.15))
-                        .frame(width: 44, height: 44)
-                    Image(systemName: store.proxyRunning ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(store.proxyRunning ? FL.success : FL.textSecondary)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.proxyRunning ? "Proxy running" : "Proxy stopped")
-                        .font(.system(size: 15.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(FL.text)
-                    if store.proxyRunning {
-                        Text("\(store.primaryIP):\(store.settings.port) · \(store.settings.decryptHTTPS ? "HTTPS decryption on" : "Tunnel mode")")
-                            .font(.system(size: 12, weight: .medium, design: .monospaced))
-                            .foregroundStyle(FL.textSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    } else if let err = store.proxyError {
-                        Text(err).font(.system(size: 12)).foregroundStyle(FL.danger).lineLimit(2)
-                    } else {
-                        Text("Tap start to listen on port \(store.settings.port)")
-                            .font(.system(size: 12)).foregroundStyle(FL.textSecondary)
-                    }
-                }
-                Spacer(minLength: 4)
-                Button {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
-                        store.toggleProxy()
-                    }
-                    toast = store.proxyRunning ? "Proxy started" : "Proxy stopped"
-                } label: {
-                    Text(store.proxyRunning ? "Stop" : "Start")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(width: 78, height: 40)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(store.proxyRunning ? FL.danger : FL.accent)
-                        )
-                }
-                .buttonStyle(PressableButtonStyle())
-            }
-            if store.proxyRunning {
-                HStack(spacing: 8) {
-                    Button {
-                        UIPasteboard.general.string = "\(store.primaryIP):\(store.settings.port)"
-                        toast = "Proxy address copied"
-                    } label: {
-                        Label("Copy address", systemImage: "doc.on.doc").font(.system(size: 12, weight: .semibold))
-                    }
-                    .buttonStyle(.bordered).tint(FL.accent).controlSize(.small)
-                    NavigationLink {
-                        CertificateView()
-                    } label: {
-                        Label("Install CA", systemImage: "checkmark.shield").font(.system(size: 12, weight: .semibold))
-                    }
-                    .buttonStyle(.bordered).tint(FL.violet).controlSize(.small)
-                    Spacer()
-                }
-            }
-        }
-        .card(padding: 14, radius: 18)
-    }
 }
 
 // MARK: - Filter sheet

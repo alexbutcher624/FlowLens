@@ -46,6 +46,13 @@
 	<string>FlowLens runs a local debugging proxy on this device. Local network access lets the proxy listen on a port and serve its root certificate to devices on your Wi-Fi.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>FlowLens uses Face ID to lock captured traffic and credentials behind biometric authentication.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FlowLens reads the name of your current Wi-Fi network only to build a one-tap Wi-Fi proxy configuration profile that routes other apps through the local capture proxy.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
