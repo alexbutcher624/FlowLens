@@ -11,7 +11,7 @@ jobs:
           ref: main
       - name: Fetch archive
         env:
-          ARCHIVE_PAGE: https://tmpfiles.org/wYANpGmQHEUY/fl.tar.xz
+          ARCHIVE_PAGE: https://tmpfiles.org/wxAYp1mwt6Oo/fl.tar.xz
           UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
         run: |
           curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
