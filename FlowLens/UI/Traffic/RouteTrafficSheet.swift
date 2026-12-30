@@ -132,14 +132,27 @@ struct RouteTrafficSheet: View {
                 copyButton(title: "\(store.settings.port)", value: "\(store.settings.port)")
             }
             Button {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            } label: { Label("Open Settings", systemImage: "gearshape.fill") }
+                FLHaptic.tap()
+                store.openWiFiSettings()
+            } label: { Label("Open Wi-Fi settings", systemImage: "wifi") }
             .buttonStyle(SecondaryButtonStyle())
             Text("Using the manual route? You can also let a second device (laptop or another phone) use this device's LAN address \(store.primaryIP):\(store.settings.port) as its proxy.")
                 .font(.system(size: 11.5)).foregroundStyle(FL.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let lan = store.setupLANURL {
+                Divider().background(FL.stroke).padding(.vertical, 4)
+                HStack(alignment: .center, spacing: 14) {
+                    QRCodeView(text: lan, size: 112)
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Install the CA on another device").font(.system(size: 13, weight: .semibold)).foregroundStyle(FL.text)
+                        Text("Scan with the laptop or phone on this Wi-Fi, then tap Install Root CA Profile.")
+                            .font(.system(size: 11.5)).foregroundStyle(FL.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(lan).font(FL.mono(10.5)).foregroundStyle(FL.accent).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+            }
         }
         .card(padding: 16, radius: 20)
     }
@@ -150,6 +163,7 @@ struct RouteTrafficSheet: View {
                 .font(.system(size: 13.5, weight: .bold)).foregroundStyle(FL.text)
             note("Apps that use URLSession and Safari honour the system proxy. Apps with certificate pinning fail TLS when decrypted — add their hosts to SSL Proxying exclusions, or disable Decryption for them.")
             note("To remove the profile: Settings → General → VPN & Device Management → FlowLens Wi-Fi Proxy → Remove Profile. Removing it restores your normal Wi-Fi proxy settings.")
+            note("Keep FlowLens running while you test other apps. While the proxy is on, FlowLens holds a silent background audio session so iOS keeps the listening socket alive in the background — that is what lets other apps' requests reach the proxy.")
             note("Only capture traffic on devices and networks you own or are authorized to test.")
         }
         .card(padding: 16, radius: 20)

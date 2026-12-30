@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 /// First-run guide: three interactive pages that get capture, CA trust and
 /// system routing done without leaving the app.
@@ -66,6 +67,9 @@ struct OnboardingView: View {
         }
         .toast($toast)
         .onAppear { store.refreshTrust() }
+        .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in
+            if !store.caTrusted { store.refreshTrust() }
+        }
     }
 
     // MARK: Page 1
@@ -152,31 +156,42 @@ struct OnboardingView: View {
                 .lineSpacing(3)
                 .padding(.horizontal, 22)
 
-            VStack(alignment: .leading, spacing: 14) {
-                SetupStepRow(index: 1, title: "Install root profile", detail: "Opens Safari · tap Allow · then Settings → Profile Downloaded → Install", done: store.caTrusted)
-                SetupStepRow(index: 2, title: "Enable full trust", detail: "Settings → General → About → Certificate Trust Settings → FlowLens Root CA", done: store.caTrusted)
+            VStack(alignment: .leading, spacing: 12) {
+                SetupStepRow(index: 1, title: "Download the profile", detail: "Opens Safari → tap Allow. FlowLens keeps its helper server alive while you finish in Settings.", done: store.caTrusted)
+                Divider().background(FL.stroke)
+                SetupStepRow(index: 2, title: "Install it", detail: "Settings → Profile Downloaded → Install → passcode → Install.", done: store.caTrusted)
+                Divider().background(FL.stroke)
+                SetupStepRow(index: 3, title: "Turn on full trust", detail: "Settings → General → About → Certificate Trust Settings → FlowLens Root CA.", done: store.caTrusted)
             }
             .card(padding: 16, radius: 20)
             .padding(.horizontal, 22)
 
-            HStack(spacing: 10) {
+            VStack(spacing: 8) {
                 Button {
-                    FLHaptic.tap()
+                    FLHaptic.rigid()
                     if store.installRootProfile() {
-                        toast = "Safari opened — allow the download"
+                        toast = "Safari opened — tap Allow to download"
                     } else {
                         toast = "Could not open installer"
                     }
-                } label: { Label(store.caTrusted ? "Reinstall" : "Install profile", systemImage: "arrow.down.circle.fill") }
+                } label: { Label(store.caTrusted ? "Reinstall profile" : "Download profile in Safari", systemImage: "arrow.down.circle.fill") }
                     .buttonStyle(PrimaryButtonStyle())
 
-                Button {
-                    FLHaptic.tap()
-                    store.refreshTrust()
-                    toast = store.caTrusted ? "Trusted!" : "Checking… finish the steps in Settings"
-                } label: { Label("Verify", systemImage: "checkmark.seal.fill") }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .frame(maxWidth: 130)
+                HStack(spacing: 8) {
+                    Button {
+                        FLHaptic.tap()
+                        toast = "Settings → Profile Downloaded → Install"
+                        store.openSettingsApp()
+                    } label: { Label("Open Settings", systemImage: "gearshape.fill") }
+                        .buttonStyle(SecondaryButtonStyle())
+
+                    Button {
+                        FLHaptic.rigid()
+                        toast = "Turn on FlowLens Root CA"
+                        store.openTrustSettings()
+                    } label: { Label("Trust settings", systemImage: "lock.shield.fill") }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
             }
             .padding(.horizontal, 22)
             Spacer(minLength: 10)

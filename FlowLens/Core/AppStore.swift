@@ -321,6 +321,8 @@ final class AppStore: ObservableObject {
             proxyRunning = true
             proxyError = nil
             UIApplication.shared.isIdleTimerDisabled = true
+            // Keep the listening socket alive while the user is in other apps.
+            BackgroundKeeper.shared.acquire(.proxy)
         } else {
             proxyRunning = false
             proxyError = "Could not listen on port \(settings.port). Try a different port (e.g. 8080 or 9090)."
@@ -331,6 +333,7 @@ final class AppStore: ObservableObject {
         server.stop()
         proxyRunning = false
         UIApplication.shared.isIdleTimerDisabled = false
+        BackgroundKeeper.shared.release(.proxy)
     }
 
     func toggleProxy() {
@@ -357,6 +360,10 @@ final class AppStore: ObservableObject {
                 guard let self = self else { return }
                 self.caTrusted = ok
                 self.trustChecked = true
+                if ok {
+                    BackgroundKeeper.shared.release(.setup)
+                    BackgroundKeeper.shared.release(.wifi)
+                }
             }
         }
     }
@@ -369,6 +376,9 @@ final class AppStore: ObservableObject {
         return p
     }
 
+    /// True when the helper server is currently answering on `setupPort`.
+    var setupServerReachable: Bool { SetupServer.shared.isRunning }
+
     /// One-tap root CA install: opens the profile in Safari so iOS shows the download prompt.
     @discardableResult
     func installRootProfile() -> Bool {
@@ -376,14 +386,82 @@ final class AppStore: ObservableObject {
         CertificateAuthority.shared.ensureFiles()
         let p = startSetupServer()
         guard p != 0, let url = URL(string: "http://127.0.0.1:\(p)/flowlens.mobileconfig") else { return false }
+        // Hold a background assertion + silent audio loop so the helper server
+        // keeps answering while Safari downloads the profile.
+        BackgroundKeeper.shared.acquire(.setup)
         DispatchQueue.main.async { UIApplication.shared.open(url) }
         return true
+    }
+
+    /// The generated .mobileconfig as a file URL, for sharing via Files / AirDrop.
+    var mobileConfigFileURL: URL? {
+        _ = CertificateAuthority.shared.ensureCA()
+        CertificateAuthority.shared.ensureFiles()
+        let url = CertificateAuthority.shared.mobileConfigURL
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// The LAN URL for the setup page (for a Mac or another phone on the Wi-Fi).
+    var setupLANURL: String? {
+        let p = SetupServer.shared.port
+        let ip = server.localIPs.first ?? ""
+        guard p != 0, !ip.isEmpty, ip != "127.0.0.1" else { return nil }
+        return "http://\(ip):\(p)/"
+    }
+
+    /// Tries to jump to Settings → General → About → Certificate Trust Settings.
+    /// iOS has no public deep link for that pane, so we attempt the settings URL
+    /// scheme and fall back to opening the Settings app.
+    func openTrustSettings() {
+        BackgroundKeeper.shared.acquire(.setup)
+        let candidates = [
+            "App-prefs:root=General&path=About/CertificateTrustSettings",
+            "app-prefs:root=General&path=About/CertificateTrustSettings"
+        ]
+        func fallback() {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(url)
+            }
+        }
+        func attempt(_ index: Int) {
+            guard index < candidates.count else { fallback(); return }
+            guard let url = URL(string: candidates[index]) else { attempt(index + 1); return }
+            DispatchQueue.main.async {
+                UIApplication.shared.open(url, options: [:]) { ok in
+                    if !ok { attempt(index + 1) }
+                }
+            }
+        }
+        attempt(0)
+    }
+
+    /// Opens the Settings app (used for "Profile Downloaded").
+    func openSettingsApp() {
+        BackgroundKeeper.shared.acquire(.setup)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            DispatchQueue.main.async { UIApplication.shared.open(url) }
+        }
+    }
+
+    /// Tries to open Settings → Wi-Fi directly, falling back to the Settings app.
+    func openWiFiSettings() {
+        BackgroundKeeper.shared.acquire(.setup)
+        func fallback() {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                DispatchQueue.main.async { UIApplication.shared.open(url) }
+            }
+        }
+        guard let url = URL(string: "App-prefs:root=WIFI") ?? URL(string: "App-prefs:root=Wifi") else { fallback(); return }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url, options: [:]) { ok in if !ok { fallback() } }
+        }
     }
 
     /// Opens the CA download page (HTML with both install buttons) in Safari.
     func openSetupPage() {
         let p = startSetupServer()
         guard p != 0, let url = URL(string: "http://127.0.0.1:\(p)/") else { return }
+        BackgroundKeeper.shared.acquire(.setup)
         DispatchQueue.main.async { UIApplication.shared.open(url) }
     }
 
@@ -394,6 +472,7 @@ final class AppStore: ObservableObject {
         guard p != 0 else { return false }
         let safe = ssid.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? ""
         guard let url = URL(string: "http://127.0.0.1:\(p)/flowlens-wifi.mobileconfig?ssid=\(safe)&port=\(settings.port)") else { return false }
+        BackgroundKeeper.shared.acquire(.wifi)
         DispatchQueue.main.async { UIApplication.shared.open(url) }
         return true
     }
@@ -409,6 +488,8 @@ final class AppStore: ObservableObject {
                 completion(false)
                 return
             }
+            // Routing is pointless unless the listener is up — make sure it is.
+            if !self.proxyRunning { self.startProxy() }
             let ok = self.installWiFiProxyProfile(ssid: ssid)
             completion(ok)
         }

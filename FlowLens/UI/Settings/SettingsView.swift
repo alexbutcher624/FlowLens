@@ -76,7 +76,18 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink { CertificateView() } label: {
-                        Label("Install & trust root certificate", systemImage: "checkmark.shield.fill")
+                        HStack(spacing: 10) {
+                            Label("Root certificate", systemImage: "checkmark.shield.fill")
+                            Spacer()
+                            if store.caTrusted {
+                                Label("Trusted", systemImage: "checkmark.circle.fill")
+                                    .labelStyle(.titleAndIcon)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(FL.success)
+                            } else {
+                                Text("Set up").font(.system(size: 12, weight: .semibold)).foregroundStyle(FL.warning)
+                            }
+                        }
                     }
                     Toggle("Decrypt HTTPS traffic", isOn: $store.settings.decryptHTTPS)
                     NavigationLink { RulesView() } label: { Label("SSL proxying scope", systemImage: "lock.shield") }

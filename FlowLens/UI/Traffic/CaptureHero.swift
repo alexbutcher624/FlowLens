@@ -56,7 +56,7 @@ struct CaptureHeroCard: View {
                     heroStep(done: store.caTrusted,
                              icon: "checkmark.shield.fill",
                              title: "Install & trust the root CA",
-                             detail: store.caTrusted ? "Certificate is trusted for HTTPS" : "One tap opens the iOS profile installer",
+                             detail: store.caTrusted ? "Certificate is trusted for HTTPS" : "Tap Install, then flip the switch in Settings",
                              actionTitle: store.caTrusted ? nil : "Install",
                              action: {
                                  if store.installRootProfile() {

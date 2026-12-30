@@ -24,7 +24,7 @@ enum WiFiProxyProfile {
                     <string>Any</string>
                     <key>HIDDEN_NETWORK</key>
                     <false/>
-                    <key>ProxyPort</key>
+                    <key>ProxyServerPort</key>
                     <integer>\(port)</integer>
                     <key>ProxyServer</key>
                     <string>127.0.0.1</string>
