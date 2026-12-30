@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 enum DetailTab: String, CaseIterable, Identifiable {
     case overview, headers, body, cookies, timing, raw, websocket

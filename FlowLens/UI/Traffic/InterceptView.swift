@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct InterceptView: View {
     @EnvironmentObject var store: AppStore

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SiteMapView: View {
     @EnvironmentObject var store: AppStore
@@ -26,8 +27,8 @@ struct SiteMapView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        ForEach(hostGroups, id: \.host) { group in
-                            hostCard(group.host, flows: group.flows)
+                        ForEach(hostGroups.indices, id: \.self) { idx in
+                            hostCard(hostGroups[idx].host, flows: hostGroups[idx].flows)
                         }
                     }
                     .padding(14)

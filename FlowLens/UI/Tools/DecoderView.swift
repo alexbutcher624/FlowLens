@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DecoderView: View {
     @State private var input: String = "SGVsbG8sIEZsb3dMZW5zIQ=="
