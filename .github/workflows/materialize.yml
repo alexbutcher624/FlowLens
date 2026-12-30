@@ -2,6 +2,7 @@ name: Materialize source
 on: workflow_dispatch
 permissions:
   contents: write
+  actions: write
 jobs:
   materialize:
     runs-on: ubuntu-latest
@@ -27,6 +28,14 @@ jobs:
           git config user.name "FlowLens Bot"
           git config user.email "bot@flowlens.local"
           git add -A
-          git commit -m "Materialize FlowLens app source"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          if git diff --cached --quiet; then
+            echo "No source changes"
+          else
+            git commit -m "Materialize FlowLens app source"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
+      - name: Trigger IPA build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main
