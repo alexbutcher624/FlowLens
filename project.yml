@@ -1,0 +1,50 @@
+name: FlowLens
+options:
+  bundleIdPrefix: com.flowlens
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  xcodeVersion: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  FlowLens:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: FlowLens
+        excludes:
+          - "Resources/Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flowlens.app
+        PRODUCT_NAME: FlowLens
+        INFOPLIST_FILE: FlowLens/Resources/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: FlowLens/Core/Proxy/FlowLens-Bridging-Header.h
+        IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_BITCODE: NO
+        SUPPORTS_MACCATALYST: NO
+        GENERATE_INFOPLIST_FILE: NO
+        OTHER_LDFLAGS: "-lsqlite3"
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  FlowLens:
+    build:
+      targets:
+        FlowLens: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+    profile:
+      config: Release
