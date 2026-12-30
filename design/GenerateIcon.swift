@@ -47,16 +47,9 @@ ctx.saveGState()
 let ringPath = CGMutablePath()
 ringPath.addArc(center: center, radius: 330, startAngle: 0, endAngle: .pi * 2, clockwise: false)
 ctx.addPath(ringPath)
-ctx.clipToMask(rect: CGRect(x: 0, y: 0, width: 1024, height: 1024), mask: {
-    let mask = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    mask.translateBy(x: 0, y: 1024); mask.scaleBy(x: 1, y: -1)
-    mask.setFillColor(color(0xFFFFFF))
-    mask.setStrokeColor(color(0xFFFFFF))
-    mask.setLineWidth(44)
-    mask.addArc(center: center, radius: 330, startAngle: 0, endAngle: .pi * 2, clockwise: false)
-    mask.strokePath()
-    return mask.makeImage()!
-}())
+ctx.setLineWidth(44)
+ctx.replacePathWithStrokedPath()
+ctx.clip()
 let ringGrad = CGGradient(colorsSpace: cs, colors: [color(0x8FB4FF), color(0x4F7CFF), color(0x19E0C1)] as CFArray, locations: [0, 0.45, 1])!
 ctx.drawLinearGradient(ringGrad, start: CGPoint(x: 190, y: 190), end: CGPoint(x: 850, y: 850), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
 ctx.restoreGState()
