@@ -21,7 +21,7 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate app icon
-        run: swift design/GenerateIcon.swift FlowLens/Assets.xcassets/AppIcon.appeconset/icon-1024.png
+        run: swift design/GenerateIcon.swift FlowLens/Assets.xcassets/AppIcon.appiconset/icon-1024.png
 
       - name: Generate Xcode project
         run: xcodegen generate
