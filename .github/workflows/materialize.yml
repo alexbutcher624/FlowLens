@@ -2,17 +2,14 @@ name: Materialize source
 on: workflow_dispatch
 permissions:
   contents: write
-  actions: write
 jobs:
   materialize:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
       - name: Fetch archive
         env:
-          ARCHIVE_PAGE: https://tmpfiles.org/wVeawAKqrKkv/fl291.tar.xz
+          ARCHIVE_PAGE: https://tmpfiles.org/wzetwcXtYdMr/fl292.tar.xz
           UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
         run: |
           curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
@@ -21,28 +18,14 @@ jobs:
           test -n "$DL"
           curl -sSL -A "$UA" "$DL" -o /tmp/source.tar.xz
           ls -l /tmp/source.tar.xz
-          tar --exclude='.github' -xJf /tmp/source.tar.xz -C .
+          tar -xJf /tmp/source.tar.xz -C .
           ls -R FlowLens | head -40
       - name: Commit materialized source
         run: |
-          printf '.DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxcuserdata/\n' > .gitignore
+          printf ".DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxCuserdata/\n" > .gitignore
+          printf ".DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxcuserdata/\n" > .gitignore
           git config user.name "FlowLens Bot"
           git config user.email "bot@flowlens.local"
-          git add -A -- . ':!.github'
-          if git diff --cached --quiet; then
-            echo "No source changes"
-          else
-            git status --short | head -40
-            git commit -m "Materialize FlowLens 2.9 app source"
-            for i in 1 2 3; do
-              if git push origin HEAD:main; then
-                echo "Pushed"; break
-            fi
-            echo "Push failed, syncing and retrying ($i)"
-            git pull --rebase origin main
-            done
-          fi
-      - name: Trigger IPA build
-        env:
-          GH_TOKEN: $Š{{ }
-        run: gh workflow run build.yml --ref main
+          git add -A
+          git commit -m "Materialize FlowLens 2.9.2 source"
+          git push
