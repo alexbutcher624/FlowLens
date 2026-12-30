@@ -29,7 +29,7 @@ final class JSEngine {
     }
     """
 
-    static func run(script: String, function: String, arguments: [String: Any], timeout: TimeInterval = 2.0) throws -> Any? {
+    static func run(script: String, function: String, arguments: [[String: Any]], timeout: TimeInterval = 2.0) throws -> Any? {
         guard let argsData = try? JSONSerialization.data(withJSONObject: arguments, options: []),
               let argsJSON = String(data: argsData, encoding: .utf8) else { throw JSError.invalidResult }
 
