@@ -139,15 +139,15 @@ struct CertificateView: View {
 
             // Step 1 — download the profile
             certStep(1,
-                     title: "Download the certificate profile",
-                     detail: "Opens Safari and downloads FlowLens.mobileconfig. Tap Allow when Safari asks.",
+                     title: store.caTrusted ? "Certificate profile" : "Install the certificate profile",
+                     detail: "Opens a built-in browser and downloads FlowLens.mobileconfig. Tap Allow when iOS asks — the app stays open so the download never fails.",
                      state: openedProfile ? .done : .active) {
                 Button {
                     downloadProfile()
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: openedProfile ? "arrow.down.circle.fill" : "arrow.down.app.fill")
-                        Text(openedProfile ? "Download profile again" : "Download profile in Safari")
+                        Text(openedProfile ? "Install profile again" : "Install certificate profile")
                     }
                 }
                 .buttonStyle(PrimaryButtonStyle(color: openedProfile ? FL.accent.opacity(0.85) : FL.accent))
@@ -163,6 +163,15 @@ struct CertificateView: View {
                     miniAction(title: "Setup page", icon: "safari.fill") {
                         FLHaptic.tap()
                         store.openSetupPage()
+                    }
+                    miniAction(title: "Safari app", icon: "arrow.up.right.square.fill") {
+                        FLHaptic.tap()
+                        if store.installRootProfileInSystemSafari() {
+                            openedProfile = true
+                            toast = "Safari opened — tap Allow to download"
+                        } else {
+                            toast = "Helper server unavailable — try Setup page"
+                        }
                     }
                 }
             }
@@ -386,8 +395,8 @@ struct CertificateView: View {
             if showTrouble {
                 VStack(alignment: .leading, spacing: 12) {
                     Divider().background(FL.stroke).padding(.vertical, 10)
-                    tip("Use Safari — not Chrome or an in-app browser. Only Safari can hand a .mobileconfig to the iOS profile installer.")
-                    tip("Tap Download again after Safari opens. You should see “This website is trying to download a configuration profile” — tap Allow.")
+                    tip("Tap Install certificate profile and allow the download: a browser opens inside FlowLens and iOS asks “This website is trying to download a configuration profile” — tap Allow.")
+                    tip("If the profile prompt never appears, tap “Safari app” (or “Setup page”) to retry in the system Safari. Chrome is not supported — only Safari can hand a .mobileconfig to the installer.")
                     tip("Nothing downloaded? Open the Setup page (127.0.0.1:\(store.setupPort == 0 ? 8899 : store.setupPort)) and tap the big Install button there.")
                     tip("Alternative path: tap Save to Files above, open the Files app, tap FlowLens.mobileconfig and choose Install.")
                     tip("The SSL toggle only shows up in Certificate Trust Settings after the profile is installed. Install first, then flip FlowLens Root CA on.")
@@ -497,7 +506,7 @@ struct CertificateView: View {
         FLHaptic.rigid()
         if store.installRootProfile() {
             openedProfile = true
-            toast = "Safari opened — tap Allow to download the profile"
+            toast = "Tap Allow to download the profile"
         } else {
             toast = "Helper server unavailable — try Setup page"
         }

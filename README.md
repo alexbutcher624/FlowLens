@@ -1,6 +1,15 @@
-# FlowLens 2.9
+# FlowLens 2.9.2
 
 A native iOS HTTP/HTTPS interception toolkit — Proxyman, ProxyPin, HTTPBot and Burp Repeater energy in one offline app. Swift + SwiftUI, one local SQLite database, nothing ever leaves the device.
+
+## Install the root certificate (2.9.2)
+
+1. Open **Settings → Root Certificate** (or tap **Install** on the Traffic orb) and tap **Install certificate profile**. A browser opens *inside* FlowLens — the app stays in the foreground, so the profile download never fails.
+2. iOS asks *“This website is trying to download a configuration profile”* — tap **Allow**.
+3. Open **Settings → Profile Downloaded → Install** (passcode → Install → Done).
+4. Open **Settings → General → About → Certificate Trust Settings** and switch on **FlowLens Root CA**. Back in FlowLens the trust ring turns green automatically.
+
+Fallbacks on the same screen: **Save to Files** (install the `.mobileconfig` from the Files app), **Setup page**, and **Safari app** (system Safari). The Wi-Fi proxy profile uses the same in-app browser, so the capture proxy keeps running while you install it.
 
 ## Feature overview
 

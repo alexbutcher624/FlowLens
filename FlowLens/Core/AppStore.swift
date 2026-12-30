@@ -379,18 +379,35 @@ final class AppStore: ObservableObject {
     /// True when the helper server is currently answering on `setupPort`.
     var setupServerReachable: Bool { SetupServer.shared.isRunning }
 
-    /// One-tap root CA install: opens the profile in Safari so iOS shows the download prompt.
+    /// One-tap root CA install: presents the profile URL in an in-app Safari
+    /// sheet. Keeping the browser inside FlowLens means the app never gets
+    /// suspended, so the loopback helper server is guaranteed to answer while
+    /// iOS downloads the configuration profile.
     @discardableResult
     func installRootProfile() -> Bool {
-        _ = CertificateAuthority.shared.ensureCA()
-        CertificateAuthority.shared.ensureFiles()
-        let p = startSetupServer()
-        guard p != 0, let url = URL(string: "http://127.0.0.1:\(p)/flowlens.mobileconfig") else { return false }
-        // Hold a background assertion + silent audio loop so the helper server
-        // keeps answering while Safari downloads the profile.
+        guard let url = rootProfileURL() else { return false }
+        BackgroundKeeper.shared.acquire(.setup)
+        InAppBrowser.present(url) { [weak self] in
+            self?.refreshTrust()
+        }
+        return true
+    }
+
+    /// Fallback path: hands the profile URL to the system Safari app.
+    @discardableResult
+    func installRootProfileInSystemSafari() -> Bool {
+        guard let url = rootProfileURL() else { return false }
         BackgroundKeeper.shared.acquire(.setup)
         DispatchQueue.main.async { UIApplication.shared.open(url) }
         return true
+    }
+
+    private func rootProfileURL() -> URL? {
+        _ = CertificateAuthority.shared.ensureCA()
+        CertificateAuthority.shared.ensureFiles()
+        let p = startSetupServer()
+        guard p != 0 else { return nil }
+        return URL(string: "http://127.0.0.1:\(p)/flowlens.mobileconfig")
     }
 
     /// The generated .mobileconfig as a file URL, for sharing via Files / AirDrop.
@@ -457,12 +474,15 @@ final class AppStore: ObservableObject {
         }
     }
 
-    /// Opens the CA download page (HTML with both install buttons) in Safari.
+    /// Opens the CA download page (HTML with both install buttons) in the
+    /// in-app browser.
     func openSetupPage() {
         let p = startSetupServer()
         guard p != 0, let url = URL(string: "http://127.0.0.1:\(p)/") else { return }
         BackgroundKeeper.shared.acquire(.setup)
-        DispatchQueue.main.async { UIApplication.shared.open(url) }
+        InAppBrowser.present(url) { [weak self] in
+            self?.refreshTrust()
+        }
     }
 
     /// Opens the generated Wi-Fi proxy profile in Safari using the given SSID.
@@ -473,7 +493,9 @@ final class AppStore: ObservableObject {
         let safe = ssid.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? ""
         guard let url = URL(string: "http://127.0.0.1:\(p)/flowlens-wifi.mobileconfig?ssid=\(safe)&port=\(settings.port)") else { return false }
         BackgroundKeeper.shared.acquire(.wifi)
-        DispatchQueue.main.async { UIApplication.shared.open(url) }
+        InAppBrowser.present(url) { [weak self] in
+            self?.refreshTrust()
+        }
         return true
     }
 

@@ -157,9 +157,9 @@ struct OnboardingView: View {
                 .padding(.horizontal, 22)
 
             VStack(alignment: .leading, spacing: 12) {
-                SetupStepRow(index: 1, title: "Download the profile", detail: "Opens Safari → tap Allow. FlowLens keeps its helper server alive while you finish in Settings.", done: store.caTrusted)
+                SetupStepRow(index: 1, title: "Install the profile", detail: "Opens a browser inside FlowLens → tap Allow. The download always finishes because the app stays open.", done: store.caTrusted)
                 Divider().background(FL.stroke)
-                SetupStepRow(index: 2, title: "Install it", detail: "Settings → Profile Downloaded → Install → passcode → Install.", done: store.caTrusted)
+                SetupStepRow(index: 2, title: "Allow & install it", detail: "Tap Allow, then Settings → Profile Downloaded → Install → passcode → Install.", done: store.caTrusted)
                 Divider().background(FL.stroke)
                 SetupStepRow(index: 3, title: "Turn on full trust", detail: "Settings → General → About → Certificate Trust Settings → FlowLens Root CA.", done: store.caTrusted)
             }
@@ -170,11 +170,11 @@ struct OnboardingView: View {
                 Button {
                     FLHaptic.rigid()
                     if store.installRootProfile() {
-                        toast = "Safari opened — tap Allow to download"
+                        toast = "Tap Allow to download the profile"
                     } else {
                         toast = "Could not open installer"
                     }
-                } label: { Label(store.caTrusted ? "Reinstall profile" : "Download profile in Safari", systemImage: "arrow.down.circle.fill") }
+                } label: { Label(store.caTrusted ? "Reinstall profile" : "Install certificate profile", systemImage: "arrow.down.circle.fill") }
                     .buttonStyle(PrimaryButtonStyle())
 
                 HStack(spacing: 8) {

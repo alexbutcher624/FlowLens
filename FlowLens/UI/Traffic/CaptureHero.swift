@@ -56,12 +56,12 @@ struct CaptureHeroCard: View {
                     heroStep(done: store.caTrusted,
                              icon: "checkmark.shield.fill",
                              title: "Install & trust the root CA",
-                             detail: store.caTrusted ? "Certificate is trusted for HTTPS" : "Tap Install, then flip the switch in Settings",
+                             detail: store.caTrusted ? "Certificate is trusted for HTTPS" : "Tap Install, allow the profile, then flip the switch in Settings",
                              actionTitle: store.caTrusted ? nil : "Install",
                              action: {
                                  if store.installRootProfile() {
                                      FLHaptic.tap()
-                                     toast = "Profile opened in Safari — allow the download"
+                                     toast = "Tap Allow to download the profile"
                                  } else {
                                      toast = "Could not open the profile installer"
                                  }

@@ -87,7 +87,7 @@ struct RouteTrafficSheet: View {
                 store.prepareWiFiProxyProfile { ok in
                     busy = false
                     if ok {
-                        toast = "Profile opened in Safari — allow the download"
+                        toast = "Tap Allow to install the proxy profile"
                     } else {
                         toast = "Allow location access to read the Wi-Fi name, then try again"
                     }
@@ -106,7 +106,7 @@ struct RouteTrafficSheet: View {
             .disabled(busy || store.wifiProfilePreparing)
 
             VStack(alignment: .leading, spacing: 6) {
-                miniStep(1, "Tap the button — Safari opens the profile download.")
+                miniStep(1, "Tap the button — the browser opens the profile download.")
                 miniStep(2, "Tap Allow, then Settings → Profile Downloaded → Install.")
                 miniStep(3, "Stay on the same Wi-Fi and start capturing. Other apps now route through FlowLens.")
             }

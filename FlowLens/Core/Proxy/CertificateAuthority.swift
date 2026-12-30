@@ -87,6 +87,8 @@ final class CertificateAuthority {
     private let oidKeyUsage: [UInt8] = [0x55, 0x1d, 0x0f]
     private let oidExtKeyUsage: [UInt8] = [0x55, 0x1d, 0x25]
     private let oidSAN: [UInt8] = [0x55, 0x1d, 0x11]
+    private let oidSKI: [UInt8] = [0x55, 0x1d, 0x0e]
+    private let oidAKI: [UInt8] = [0x55, 0x1d, 0x23]
     private let oidServerAuth: [UInt8] = [0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01]
 
     private var supportDir: URL {
@@ -180,8 +182,11 @@ final class CertificateAuthority {
     }
 
     func mobileConfig(for der: Data) -> String {
-        let uuid1 = UUID().uuidString
-        let uuid2 = UUID().uuidString
+        // Stable per-CA UUIDs: re-downloading the profile updates the same
+        // profile on iOS instead of queueing a duplicate. A fresh CA
+        // (regenerate) produces fresh identifiers.
+        let uuid1 = Self.stableUUID(der: der, salt: "cert")
+        let uuid2 = Self.stableUUID(der: der, salt: "profile")
         return """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -227,6 +232,17 @@ final class CertificateAuthority {
         """
     }
 
+    /// Deterministic, version-4-shaped UUID derived from the certificate, so the
+    /// same CA always yields the exact same configuration profile.
+    static func stableUUID(der: Data, salt: String) -> String {
+        var bytes = Array(SHA256.hash(data: der + Data(salt.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0f) | 0x40
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        let hex = bytes.map { String(format: "%02X", $0) }.joined()
+        let h = Array(hex)
+        return "\(String(h[0..<8]))-\(String(h[8..<12]))-\(String(h[12..<16]))-\(String(h[16..<20]))-\(String(h[20..<32]))"
+    }
+
     // MARK: Root CA creation
 
     private func generateRootCA() -> Bool {
@@ -244,7 +260,10 @@ final class CertificateAuthority {
         let keyUsage = ASN1.bitString(Data([0x06]), unused: 1) // keyCertSign | cRLSign
         let extBC = ASN1.seq([ASN1.oid(oidBasicConstraints), ASN1.boolean(true), ASN1.octetString(basicConstraints)])
         let extKU = ASN1.seq([ASN1.oid(oidKeyUsage), ASN1.boolean(true), ASN1.octetString(keyUsage)])
-        let extensions = ASN1.seq([extBC, extKU])
+        // Subject Key Identifier — iOS chain building prefers an SKI on the root.
+        let ski = keyIdentifier(forPublicKeyDER: pubDER)
+        let extSKI = ASN1.seq([ASN1.oid(oidSKI), ASN1.octetString(ASN1.octetString(ski))])
+        let extensions = ASN1.seq([extBC, extKU, extSKI])
 
         let tbs = ASN1.seq([
             ASN1.explicit(0, ASN1.integer(2)),
@@ -293,6 +312,15 @@ final class CertificateAuthority {
         let extKU = ASN1.seq([ASN1.oid(oidKeyUsage), ASN1.boolean(true), ASN1.octetString(keyUsage)])
         let extEKU = ASN1.seq([ASN1.oid(oidExtKeyUsage), ASN1.octetString(extKeyUsage)])
         let extSAN = ASN1.seq([ASN1.oid(oidSAN), ASN1.octetString(san)])
+        // Authority Key Identifier — points at the root's SKI so iOS can build
+        // the chain leaf → FlowLens Root CA without a network fetch.
+        var leafExtensions = [extBC, extKU, extEKU, extSAN]
+        if let rootPub = SecKeyCopyPublicKey(caKey),
+           let rootPubDER = SecKeyCopyExternalRepresentation(rootPub, nil) as Data? {
+            let aki = keyIdentifier(forPublicKeyDER: rootPubDER)
+            let extAKI = ASN1.seq([ASN1.oid(oidAKI), ASN1.octetString(ASN1.seq([ASN1.tlv(0x80, aki)]))])
+            leafExtensions.append(extAKI)
+        }
 
         let tbs = ASN1.seq([
             ASN1.explicit(0, ASN1.integer(2)),
@@ -302,7 +330,7 @@ final class CertificateAuthority {
             ASN1.seq([ASN1.utcTime(now.addingTimeInterval(-86400)), ASN1.utcTime(now.addingTimeInterval(86400 * 365))]),
             subject,
             spki,
-            ASN1.explicit(3, ASN1.seq([extBC, extKU, extEKU, extSAN]))
+            ASN1.explicit(3, ASN1.seq(leafExtensions))
         ])
 
         guard let signature = sign(data: tbs, with: caKey) else { return nil }
@@ -456,6 +484,12 @@ final class CertificateAuthority {
     private func subjectPublicKeyInfo(pkcs1: Data) -> Data {
         let alg = ASN1.seq([ASN1.oid(oidRSAEncryption), ASN1.null()])
         return ASN1.seq([alg, ASN1.bitString(pkcs1)])
+    }
+
+    /// RFC 5280 method 1 key identifier: SHA-1 over the subjectPublicKey BIT
+    /// STRING contents (the PKCS#1 RSAPublicKey bytes).
+    private func keyIdentifier(forPublicKeyDER pubDER: Data) -> Data {
+        Data(Insecure.SHA1.hash(data: pubDER))
     }
 
     private func randomSerial() -> Data {

@@ -128,7 +128,9 @@ final class BackgroundKeeper {
         if let data = Self.silentWAV(duration: 0.5) {
             let p = try? AVAudioPlayer(data: data)
             p?.numberOfLoops = -1
-            p?.volume = 0
+            // Not exactly zero: some iOS versions treat a fully silent player as
+            // idle and stop it; 0.01 is still inaudible.
+            p?.volume = 0.01
             p?.prepareToPlay()
             p?.play()
             player = p
