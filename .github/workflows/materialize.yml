@@ -1,1 +1,41 @@
-$(cat /tmp/mat.b64)
+name: Materialize sourceon: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  materialize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch archive
+        env:
+          ARCHIVE_PAGE: https://tmpfiles.org/w3e1wlA1nJbc/fl29.tar.xz
+          UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
+        run: |
+          curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
+          DL=$(grep -o 'https://tmpfiles.org/dl/[^"]*' /tmp/page.html | head -1)
+          echo "Download URL: $DL"
+          test -n "$DL"
+          curl -sSL -A "$UA" "$DL" -o /tmp/source.tar.xz
+          ls -l /tmp/source.tar.xz
+          tar -xJf /tmp/source.tar.xz -C .
+          ls -R FlowLens | head -40
+      - name: Commit materialized source
+        run: |
+          printf ".DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+" > .gitignore
+          git config user.name "FlowLens Bot"
+          git config user.email "bot@flowlens.local"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No source changes"
+          else
+            git commit -m "Materialize FlowLens 2.9 app source"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
