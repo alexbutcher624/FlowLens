@@ -47,6 +47,7 @@ enum InAppBrowser {
         config.barCollapsingEnabled = false
         let vc = ProfileSafariController(url: url, configuration: config)
         vc.onClose = onClose
+        vc.delegate = vc
         vc.modalPresentationStyle = .fullScreen
         vc.dismissButtonStyle = .close
         vc.preferredControlTintColor = UIColor(FL.accent)
@@ -64,11 +65,6 @@ enum InAppBrowser {
 /// can re-check certificate trust the moment they come back.
 final class ProfileSafariController: SFSafariViewController, SFSafariViewControllerDelegate {
     var onClose: (() -> Void)?
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        delegate = self
-    }
 
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
         onClose?()
