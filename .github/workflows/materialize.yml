@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch archive
         env:
-          ARCHIVE_PAGE: https://tmpfiles.org/wzetwcXtYdMr/fl292.tar.xz
+          ARCHIVE_PAGE: https://tmpfiles.org/wGe1w8bYTiG5/fl292b.tar.xz
           UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
         run: |
           curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
@@ -22,7 +22,6 @@ jobs:
           ls -R FlowLens | head -40
       - name: Commit materialized source
         run: |
-          printf ".DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxCuserdata/\n" > .gitignore
           printf ".DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxcuserdata/\n" > .gitignore
           git config user.name "FlowLens Bot"
           git config user.email "bot@flowlens.local"
