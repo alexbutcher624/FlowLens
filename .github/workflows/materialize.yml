@@ -11,7 +11,7 @@ jobs:
           ref: main
       - name: Fetch archive
         env:
-          ARCHIVE_PAGE: https://tmpfiles.org/w3e1wlA1nJbc/fl29.tar.xz
+          ARCHIVE_PAGE: https://tmpfiles.org/wheuwOegaTNq/fl29.tar.xz
           UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
         run: |
           curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
@@ -41,3 +41,7 @@ jobs:
               git pull --rebase origin main
             done
           fi
+      - name: Trigger IPA build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --ref main
