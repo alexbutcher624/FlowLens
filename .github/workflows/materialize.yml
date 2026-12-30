@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Fetch archive
         env:
           ARCHIVE_PAGE: https://tmpfiles.org/wYANpGmQHEUY/fl.tar.xz
@@ -26,4 +28,5 @@ jobs:
           git config user.email "bot@flowlens.local"
           git add -A
           git commit -m "Materialize FlowLens app source"
-          git push
+          git pull --rebase origin main
+          git push origin HEAD:main
