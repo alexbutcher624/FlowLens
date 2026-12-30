@@ -8,6 +8,9 @@ on:
 permissions:
   contents: write
 
+env:
+  APP_VERSION: "2.9.0"
+
 jobs:
   build:
     runs-on: macos-15
@@ -71,7 +74,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-build.${{ github.run_number }}
-          name: FlowLens Unsigned IPA (build ${{ github.run_number }})
+          tag_name: v${{ env.APP_VERSION }}-build.${{ github.run_number }}
+          name: FlowLens ${{ env.APP_VERSION }} (build ${{ github.run_number }})
           files: FlowLens-unsigned.ipa
           generate_release_notes: false
