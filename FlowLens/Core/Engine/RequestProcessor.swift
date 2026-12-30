@@ -8,14 +8,14 @@ enum PatternMatcher {
         if p.isEmpty { return emptyMatchesAll }
         if isRegex {
             guard let regex = try? NSRegularExpression(pattern: p, options: [.caseInsensitive]) else { return false }
-            let range = NSRange(text.startIndex, in: text)
+            let range = NSRange(text.startIndex..., in: text)
             return regex.firstMatch(in: text, options: [], range: range) != nil
         }
         // Plain pattern: wildcard * supported, otherwise substring match.
         if p.contains("*") {
             let escaped = NSRegularExpression.escapedPattern(for: p).replacingOccurrences(of: "\\*", with: ".*")
             guard let regex = try? NSRegularExpression(pattern: "^(?:" + escaped + ")$", options: [.caseInsensitive]) else { return false }
-            let range = NSRange(text.startIndex, in: text)
+            let range = NSRange(text.startIndex..., in: text)
             if regex.firstMatch(in: text, options: [], range: range) != nil { return true }
         }
         return text.range(of: p, options: [.caseInsensitive]) != nil
@@ -160,7 +160,7 @@ final class RequestProcessor {
                 let text = textBody(body)
                 if rule.searchIsRegex {
                     if let regex = try? NSRegularExpression(pattern: rule.search, options: []) {
-                        let range = NSRange(text.startIndex, in: text)
+                        let range = NSRange(text.startIndex..., in: text)
                         let replaced = regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: rule.replacement)
                         body = Data(replaced.utf8)
                     }
@@ -308,7 +308,6 @@ final class RequestProcessor {
             flow.isWebSocket = true
             flow.status = fetched.status
             flow.responseHeaders = fetched.headers
-            flow.modified = flow.modified
             registerWS(flow.id)
             flow.requestHeaders = headers
             flow.requestBody = body
@@ -336,7 +335,7 @@ final class RequestProcessor {
                 let text = textBody(responseBody)
                 if rule.searchIsRegex {
                     if let regex = try? NSRegularExpression(pattern: rule.search, options: []) {
-                        let range = NSRange(text.startIndex, in: text)
+                        let range = NSRange(text.startIndex..., in: text)
                         let replaced = regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: rule.replacement)
                         responseBody = Data(replaced.utf8)
                     }

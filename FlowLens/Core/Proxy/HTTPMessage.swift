@@ -25,7 +25,7 @@ enum HTTPCodec {
             let name = line[..<idx].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: idx)...].trimmingCharacters(in: .whitespaces)
             pendingName = name
-            headers.append(NameValue(name: name, value: value))
+            headers.append(NameValue(name, value))
         }
         return ParsedHead(firstLine: first, headers: headers)
     }

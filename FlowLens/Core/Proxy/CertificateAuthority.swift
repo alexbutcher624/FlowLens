@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import CryptoKit
 
 // MARK: - Minimal DER / X.509 encoder
 
@@ -306,20 +307,95 @@ final class CertificateAuthority {
 
         guard let signature = sign(data: tbs, with: caKey) else { return nil }
         let certDER = ASN1.seq([tbs, sigAlg, ASN1.bitString(signature)])
-        guard let secCert = SecCertificateCreateWithData(nil, certDER as CFData) else { return nil }
+        guard SecCertificateCreateWithData(nil, certDER as CFData) != nil else { return nil }
 
-        // Add leaf cert to keychain so SecIdentityCreateWithCertificate can pair it with the leaf key.
-        let addQuery: [CFString: Any] = [
-            kSecClass: kSecClassCertificate,
-            kSecValueData: certDER as CFData,
-            kSecAttrLabel: "FlowLens Leaf " + hostname
-        ]
-        SecItemAdd(addQuery as CFDictionary, nil)
+        // iOS has no SecIdentityCreateWithCertificate, so pair cert + key by importing
+        // a PKCS#12 blob (empty passphrase, SHA1/RC4-128 PBE) with SecPKCS12Import.
+        return importIdentity(certDER: certDER, key: leafKey)
+    }
 
-        var identity: SecIdentity?
-        let status = SecIdentityCreateWithCertificate(nil, secCert, &identity)
-        if status != errSecSuccess { return nil }
-        return identity
+    // MARK: PKCS#12 identity packing (iOS-compatible)
+
+    private func importIdentity(certDER: Data, key: SecKey) -> SecIdentity? {
+        guard let keyPKCS1 = SecKeyCopyExternalRepresentation(key, nil) as Data? else { return nil }
+        let rsaAlg = ASN1.seq([ASN1.oid(oidRSAEncryption), ASN1.null()])
+        let pkcs8 = ASN1.seq([ASN1.integer(0), rsaAlg, ASN1.octetString(keyPKCS1)])
+
+        let rsaOID: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01]
+        let pbeRC4: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x0c, 0x01, 0x01] // pbeWithSHA1And128BitRC4
+        let dataOID: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01]
+        let encDataOID: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x06]
+        let shroudedKeyBagOID: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x0c, 0x0a, 0x01, 0x02]
+        let certBagOID: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x0c, 0x0a, 0x01, 0x03]
+        let x509OID: [UInt8] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x16, 0x01]
+
+        func pbeAlgorithm(_ algOID: [UInt8], salt: Data, iterations: Int) -> Data {
+            ASN1.seq([ASN1.oid(algOID), ASN1.seq([ASN1.octetString(salt), ASN1.integer(iterations)])])
+        }
+        func pbeEncrypt(_ plain: Data, salt: Data, iterations: Int) -> Data {
+            let k = PKCS12KDF.derive(password: "", salt: salt, id: 1, iterations: iterations, length: 16)
+            return RC4.apply(plain, key: k)
+        }
+
+        let iter = 2048
+        let keySalt = randomBytes(8)
+        let encKey = pbeEncrypt(pkcs8, salt: keySalt, iterations: iter)
+        let encPrivKeyInfo = ASN1.seq([pbeAlgorithm(pbeRC4, salt: keySalt, iterations: iter), ASN1.octetString(encKey)])
+        let keyBag = ASN1.seq([ASN1.oid(shroudedKeyBagOID), ASN1.explicit(0, encPrivKeyInfo)])
+        let keySafeContents = ASN1.seq([keyBag])
+
+        let certBag = ASN1.seq([
+            ASN1.oid(certBagOID),
+            ASN1.explicit(0, ASN1.seq([ASN1.oid(x509OID), ASN1.explicit(0, ASN1.octetString(certDER))]))
+        ])
+        let certSafeContents = ASN1.seq([certBag])
+
+        // AuthenticatedSafe item 1: certs as plain data ContentInfo
+        let certContentInfo = ASN1.seq([ASN1.oid(dataOID), ASN1.explicit(0, ASN1.octetString(certSafeContents))])
+
+        // AuthenticatedSafe item 2: key safe contents encrypted in EncryptedData
+        let contentSalt = randomBytes(8)
+        let encContents = pbeEncrypt(keySafeContents, salt: contentSalt, iterations: iter)
+        let encContentInfo = ASN1.seq([
+            ASN1.oid(dataOID),
+            pbeAlgorithm(pbeRC4, salt: contentSalt, iterations: iter),
+            ASN1.tlv(0x80, encContents)
+        ])
+        let encryptedData = ASN1.seq([ASN1.integer(0), encContentInfo])
+        let keyContentInfo = ASN1.seq([ASN1.oid(encDataOID), ASN1.explicit(0, encryptedData)])
+
+        let authSafeDER = ASN1.seq([certContentInfo, keyContentInfo])
+        let authSafe = ASN1.seq([ASN1.oid(dataOID), ASN1.explicit(0, ASN1.octetString(authSafeDER))])
+
+        // MAC: SHA-1 HMAC keyed with PKCS#12 KDF id 3
+        let macSalt = randomBytes(8)
+        let macKey = PKCS12KDF.derive(password: "", salt: macSalt, id: 3, iterations: iter, length: 20)
+        let hmac = HMAC<Insecure.SHA1>.authenticationCode(for: authSafeDER, using: SymmetricKey(data: macKey))
+        let digestInfo = ASN1.seq([
+            ASN1.seq([ASN1.oid([0x2b, 0x0e, 0x03, 0x02, 0x1a]), ASN1.null()]),
+            ASN1.octetString(Data(hmac))
+        ])
+        let macData = ASN1.seq([digestInfo, ASN1.octetString(macSalt), ASN1.integer(iter)])
+
+        let pfx = ASN1.seq([ASN1.integer(3), authSafe, macData])
+        _ = rsaOID
+
+        var items: CFArray?
+        let options: [CFString: Any] = [kSecImportExportPassphrase: ""]
+        let status = SecPKCS12Import(pfx as CFData, options as CFDictionary, &items)
+        guard status == errSecSuccess, let result = items as? [[String: Any]] else { return nil }
+        for item in result {
+            if let id = item[kSecImportItemIdentity as String] {
+                return (id as! SecIdentity)
+            }
+        }
+        return nil
+    }
+
+    private func randomBytes(_ count: Int) -> Data {
+        var bytes = [UInt8](repeating: 0, count: count)
+        _ = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
+        return Data(bytes)
     }
 
     private func generalName(_ host: String) -> Data {
@@ -396,5 +472,83 @@ final class CertificateAuthority {
 
     private func loadDerFromDisk() -> Data? {
         try? Data(contentsOf: caCertificateURL)
+    }
+}
+
+
+// MARK: - PKCS#12 KDF + RC4 (for on-device identity pairing)
+
+enum PKCS12KDF {
+    /// RFC 7292 Appendix B.2 key derivation (SHA-1, u = 20, v = 64).
+    static func derive(password: String, salt: Data, id: UInt8, iterations: Int, length: Int) -> Data {
+        let u = 20
+        let v = 64
+        // BMPString password: UTF-16BE plus two zero bytes terminator.
+        var pw = Data()
+        for ch in password.utf16 { pw.append(UInt8(ch >> 8)); pw.append(UInt8(ch & 0xff)) }
+        pw.append(0); pw.append(0)
+
+        func pad(_ data: Data, toMultipleOf n: Int) -> Data {
+            if data.isEmpty || data.count == 0 { return Data() }
+            var target = n
+            while target % data.count != 0 { target += n }
+            var out = Data()
+            while out.count < target { out.append(data) }
+            return out
+        }
+
+        let D = Data(repeating: id, count: v)
+        let S = pad(salt, toMultipleOf: v)
+        let P = pad(pw, toMultipleOf: v)
+        var I = S + P
+
+        var out = Data()
+        let c = (length + u - 1) / u
+        for _ in 0..<c {
+            var A = D + I
+            for _ in 0..<max(1, iterations) { A = Data(Insecure.SHA1.hash(data: A)) }
+            out.append(A)
+            // B = A repeated to v bytes
+            var B = Data()
+            while B.count < v { B.append(A) }
+            B = B.prefix(v)
+            // I_j = (I_j + B + 1) mod 2^(8v)
+            var j = 0
+            while j < I.count {
+                var block = Data(I[I.startIndex + j ..< I.startIndex + j + v])
+                block.append(contentsOf: B)
+                var carry: UInt16 = 1
+                for k in stride(from: v - 1, through: 0, by: -1) {
+                    let sum = UInt16(block[k]) + UInt16(B[k]) + carry
+                    block[k] = UInt8(sum & 0xff)
+                    carry = sum >> 8
+                }
+                I.replaceSubrange(j..<j + v, with: block.prefix(v))
+                j += v
+            }
+        }
+        return Data(out.prefix(length))
+    }
+}
+
+enum RC4 {
+    static func apply(_ input: Data, key: Data) -> Data {
+        guard !key.isEmpty else { return input }
+        var s = [UInt8](0...255)
+        var j = 0
+        for i in 0..<256 {
+            j = (j + Int(s[i]) + Int(key[key.index(key.startIndex, offsetBy: i % key.count)])) & 0xff
+            s.swapAt(i, j)
+        }
+        var i = 0; j = 0
+        var out = Data(capacity: input.count)
+        for byte in input {
+            i = (i + 1) & 0xff
+            j = (j + Int(s[i])) & 0xff
+            s.swapAt(i, j)
+            let k = s[(Int(s[i]) + Int(s[j])) & 0xff]
+            out.append(byte ^ k)
+        }
+        return out
     }
 }
