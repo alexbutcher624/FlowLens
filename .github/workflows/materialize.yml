@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch archive
         env:
-          ARCHIVE_PAGE: https://tmpfiles.org/waAqpl4lX6xU/fl.tar.xz
+          ARCHIVE_PAGE: https://tmpfiles.org/wJA7phmnAQTy/fl.tar.xz
           UA: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
         run: |
           curl -sSL -A "$UA" "$ARCHIVE_PAGE" -o /tmp/page.html
@@ -25,6 +25,6 @@ jobs:
           printf ".DS_Store\nbuild/\nDerivedData/\n*.xcuserstate\nxcuserdata/\n" > .gitignore
           git config user.name "FlowLens Bot"
           git config user.email "bot@flowlens.local"
-          git add FlowLens design project.yml .gitignore
+          git add -A
           git commit -m "Materialize FlowLens app source"
-          git push origin HEAD:main
+          git push
